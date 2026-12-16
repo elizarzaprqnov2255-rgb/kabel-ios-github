@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="icon-192.png">
+  <title>Демо — достъп с покана</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; color: #f2f2f2; background: #000; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 16px; }
+    main { max-width: 680px; margin: auto; }
+    h1 { color: #ffd400; font-size: 26px; }
+    p { line-height: 1.5; color: #bbb; }
+    .notice, .panel { padding: 18px; border: 1px solid #444; border-radius: 12px; background: #0d0d0d; }
+    .notice { margin: 18px 0; border-color: #927900; color: #ffe66c; }
+    .tabs, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    button, input { font: inherit; }
+    button { min-height: 44px; border: 2px solid #ffd400; border-radius: 9px; padding: 9px 14px; cursor: pointer; color: #ffd400; background: transparent; }
+    button.active, button.primary { color: #000; background: #ffd400; }
+    button.danger { border-color: #ff7777; color: #ff9999; }
+    input { width: 100%; min-height: 46px; margin: 8px 0 12px; padding: 10px; border: 1px solid #555; border-radius: 8px; color: #f2f2f2; background: #151515; }
+    label { display: block; font-size: 14px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #333; padding: 14px 0; }
+    .row:first-child { border-top: 0; }
+    .muted { color: #aaa; font-size: 14px; }
+    .code { color: #ffd400; font-weight: 700; letter-spacing: 3px; }
+    a { color: #ffd400; }
+    #message { min-height: 24px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 480px) { .row { align-items: flex-start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Демо: достъп с покана</h1>
+    <p>Пробен екран за заявка по имейл, одобрение, 4-цифрен код и отнемане на достъп.</p>
+    <div class="notice"><strong>Само визуална проба.</strong> Няма реална защита, кодът не се изпраща по имейл и данните не се запазват. Използвайте фиктивен имейл. Калкулаторът остава достъпен и без този демо екран.</div>
+    <div class="tabs" role="tablist">
+      <button id="requestTab" class="active" type="button" role="tab" aria-selected="true">Заявка за достъп</button>
+      <button id="ownerTab" type="button" role="tab" aria-selected="false">Панел на собственика</button>
+    </div>
+    <section id="requestPanel" class="panel" role="tabpanel">
+      <form id="requestForm">
+        <label for="email">Вашият имейл</label>
+        <input id="email" type="email" autocomplete="email" placeholder="demo@example.com" required>
+        <button class="primary" type="submit">Изпрати заявка</button>
+      </form>
+      <p id="message" aria-live="polite"></p>
+      <form id="codeForm" hidden>
+        <label for="code">4-цифрен демо код</label>
+        <input id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" required>
+        <button class="primary" type="submit">Потвърди кода</button>
+      </form>
+      <p><a href="./">Към калкулатора</a></p>
+    </section>
+    <section id="ownerPanel" class="panel" role="tabpanel" hidden>
+      <p class="muted">Заявките и кодовете се виждат само в тази отворена страница.</p>
+      <div id="requests" class="muted">Няма заявки.</div>
+    </section>
+  </main>
+  <script>
+    const records = [];
+    let currentEmail = "";
+    const requestTab = document.querySelector("#requestTab");
+    const ownerTab = document.querySelector("#ownerTab");
+    const requestPanel = document.querySelector("#requestPanel");
+    const ownerPanel = document.querySelector("#ownerPanel");
+    const message = document.querySelector("#message");
+    const codeForm = document.querySelector("#codeForm");
+
+    function showPanel(owner) {
+      requestPanel.hidden = owner;
+      ownerPanel.hidden = !owner;
+      requestTab.classList.toggle("active", !owner);
+      ownerTab.classList.toggle("active", owner);
+      requestTab.setAttribute("aria-selected", String(!owner));
+      ownerTab.setAttribute("aria-selected", String(owner));
+      if (owner) renderRequests();
+      else renderRequestStatus();
+    }
+
+    function renderRequestStatus() {
+      const record = records.slice().reverse().find((item) => item.email === currentEmail);
+      codeForm.hidden = !record || record.status !== "Одобрена";
+      if (!record) {
+        message.textContent = "";
+      } else if (record.status === "Чака одобрение") {
+        message.textContent = "Заявката чака одобрение от собственика.";
+      } else if (record.status === "Одобрена") {
+        message.textContent = "Заявката е одобрена. Въведете кода от панела на собственика.";
+      } else if (record.status === "Активна") {
+        message.textContent = "Демо кодът е потвърден. Това не ограничава достъпа до калкулатора.";
+      } else {
+        message.textContent = "Демо достъпът е премахнат.";
+      }
+    }
+
+    function renderRequests() {
+      const container = document.querySelector("#requests");
+      container.replaceChildren();
+      if (!records.length) {
+        container.textContent = "Няма заявки.";
+        return;
+      }
+      for (const record of records) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const info = document.createElement("div");
+        const email = document.createElement("strong");
+        email.textContent = record.email;
+        const status = document.createElement("div");
+        status.className = "muted";
+        status.textContent = record.status;
+        info.append(email, status);
+        row.append(info);
+        if (record.status === "Чака одобрение") {
+          const approve = document.createElement("button");
+          approve.className = "primary";
+          approve.textContent = "Одобри и издай код";
+          approve.addEventListener("click", () => {
+            record.code = String(Math.floor(1000 + Math.random() * 9000));
+            record.status = "Одобрена";
+            renderRequests();
+            renderRequestStatus();
+          });
+          row.append(approve);
+        } else if (record.status === "Одобрена") {
+          const code = document.createElement("span");
+          code.className = "code";
+          code.textContent = record.code;
+          const revoke = document.createElement("button");
+          revoke.className = "danger";
+          revoke.textContent = "Премахни достъп";
+          revoke.addEventListener("click", () => {
+            record.status = "Премахнат";
+            record.code = "";
+            renderRequests();
+            renderRequestStatus();
+          });
+          row.append(code, revoke);
+        } else if (record.status === "Активна") {
+          const revoke = document.createElement("button");
+          revoke.className = "danger";
+          revoke.textContent = "Премахни достъп";
+          revoke.addEventListener("click", () => {
+            record.status = "Премахнат";
+            record.code = "";
+            renderRequests();
+            renderRequestStatus();
+          });
+          row.append(revoke);
+        }
+        container.append(row);
+      }
+    }
+
+    requestTab.addEventListener("click", () => showPanel(false));
+    ownerTab.addEventListener("click", () => showPanel(true));
+    document.querySelector("#requestForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const email = document.querySelector("#email").value.trim().toLowerCase();
+      const existing = records.find((record) => record.email === email && record.status !== "Премахнат");
+      if (existing) {
+        currentEmail = email;
+        renderRequestStatus();
+        return;
+      }
+      currentEmail = email;
+      records.push({ email, status: "Чака одобрение", code: "" });
+      event.target.reset();
+      renderRequestStatus();
+    });
+    document.querySelector("#codeForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const record = records.find((item) => item.email === currentEmail);
+      if (!record || record.status !== "Одобрена" || document.querySelector("#code").value !== record.code) {
+        message.textContent = "Кодът не е правилен.";
+        return;
+      }
+      record.status = "Активна";
+      event.target.reset();
+      renderRequestStatus();
+      renderRequests();
+    });
+  </script>
+</body>
+</html>
